@@ -26,3 +26,7 @@ GitHub Actions [#58](https://github.com/infohelpomni/infohelp-omni/actions/runs/
 - Registrar ponto de corte, versões e sinais vitais sem expor dados. Controlar duas atualizações simultâneas (painel/CLI), pausar entradas se o plano de recuperação exigir e não matar o processo no meio da migração.
 - Validar app, worker, scheduler, login, e-mail e WhatsApp; usar contas/linha de teste sem mandar mensagens para clientes. Checar se contatos, conversas, permissões e anexos continuaram acessíveis.
 - Se falhar, interromper a promoção. Retornar os contêineres só se o banco ainda estiver compatível. Após alterações incompatíveis, restaurar para alvo vazio, nunca por cima do banco em uso. Conciliar mensagens e outras gravações posteriores ao backup antes de redirecionar tráfego. Não declarar indisponibilidade zero sem uma medição.
+
+## Prova complementar de autenticação (07/12/2026)
+
+Em uma rede Docker interna de laboratório, PostgreSQL 15, GoTrue 2.196.0 e Mailpit executaram um fluxo real de recuperação com usuário fictício: mensagem SMTP capturada com assunto da marca, link aceito pelo GoTrue, troca de senha e login com a nova senha. O cliente exercitou a API, não a interface do navegador. Não foi usado o SMTP da VPS e não houve mensagens externas; isso não cobre a configuração efetiva de produção. A liberação por Google OAuth e WhatsApp real continua pendente.
