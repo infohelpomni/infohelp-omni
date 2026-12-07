@@ -9,10 +9,10 @@ Revisão de código ensaiada: `4ecc8269570f0806677739d6bfc6fc828aba5896` (merge 
 - Upgrade sintético: aplicado o baseline real da 2.0.1; dados fictícios criados; backup `pg_dump` restaurado em outro banco; novo baseline aplicado duas vezes com `ON_ERROR_STOP`. Mantidos o nome e o roteamento do tenant de teste, permissões, canal, contato e conversa.
 - Teste oficial de atualização com dados (`scripts/test-update-com-dados.sh`) concluído.
 - Worker, Scheduler e Voice Agent compilados como imagens locais, sem publicação.
-- O primeiro build do app compilou os bundles, mas o TypeScript excedeu os 4 GiB do padrão do Dockerfile no laboratório. Nova execução usa `NODE_HEAP_MB=6144`, o mesmo valor do workflow de publicação, com check de tipos mantido e etapa de compilação sem rede.
+- A imagem do app compilou e passou TypeScript com `NODE_HEAP_MB=6144`, como no workflow de publicação. O primeiro ensaio de 4 GiB estourou o heap. Nenhum check foi desativado, e a etapa de compilação ficou sem rede.
+- No contêiner isolado, `/`, `/login`, `/login/forgot` e os dois SVGs da marca responderam HTTP 200 com o conteúdo esperado. O contêiner foi removido ao fim; isso não prova login Google ou entrega de e-mail/WhatsApp.
 
 ## Ainda não validado para promoção
 
-- Resultado da recompilação, páginas e assets na imagem final.
 - OAuth Google, chegada do e-mail de recuperação e ida/volta WhatsApp com contas separadas.
 - Backup recuperável de produção e plano de retorno e manutenção. Não atualize clientes a partir desta branch.
