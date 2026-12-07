@@ -31,7 +31,9 @@ interface NuvemshopPayload {
   store_id?: number | string;
   event?: string;
   id?: number | string;
-  // Per-event extras (order id, product id, etc) — opaque here.
+  // É o corpo INTEIRO do webhook: a Nuvemshop manda só `store_id`, `event` e o `id`
+  // do recurso (pedido, produto, cliente). O pedido em si NÃO vem — quem consome
+  // `nuvemshop.order_*` busca na API da loja a partir do `id` (ver #5435/#5439).
 }
 
 function externalIdFor(event: string, body: NuvemshopPayload): string {
@@ -194,8 +196,10 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     action: "nuvemshop.webhook_received",
     organizationId: integration.organization_id,
     resourceType: "nuvemshop_webhook",
-    resourceId: externalId,
-    metadata: { event, store_id: storeId },
+    // `resource_id` é uuid; o id externo (`product/created:<loja>:<produto>`)
+    // ali fazia o INSERT falhar em todo aviso e a entrada nunca existia.
+    resourceId: null,
+    metadata: { event, store_id: storeId, external_id: externalId },
   });
 
   return ok({ accepted: true });

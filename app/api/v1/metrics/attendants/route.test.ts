@@ -18,11 +18,14 @@ import { requireRole } from "@/lib/auth/require-role";
 import type { AuthUser } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 
+const servico = vi.hoisted(() => ({ ligado: false, admin: vi.fn() }));
+
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
-// O enriquecimento com nome/e-mail é do service role; aqui ele está desligado
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: servico.admin }));
+// O enriquecimento com nome/e-mail é do service role; desligado por padrão
 // para a rota ser medida no que é dela (a agregação), sem rede.
-vi.mock("@/lib/audit", () => ({ isServiceRoleConfigured: () => false }));
+vi.mock("@/lib/audit", () => ({ isServiceRoleConfigured: () => servico.ligado }));
 
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -86,6 +89,7 @@ function permitido(): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  servico.ligado = false;
 });
 
 describe("GET /api/v1/metrics/attendants — mediana e recorte por etiqueta", () => {
@@ -195,13 +199,16 @@ describe("GET /api/v1/metrics/attendants — mediana e recorte por etiqueta", ()
 
   it("`from` depois de `to` é 422, e a leitura não acontece", async () => {
     permitido();
-    vi.mocked(createClient).mockResolvedValue({ rpc: vi.fn() } as never);
+    // O portão (`resolveAuthDual`) abre o cliente de sessão antes da validação;
+    // o que não pode acontecer é a LEITURA.
+    const rpc = vi.fn();
+    vi.mocked(createClient).mockResolvedValue({ rpc } as never);
 
     const res = await chamar(
       "http://localhost/api/v1/metrics/attendants?from=2026-10-01T00:00:00.000Z&to=2026-09-01T00:00:00.000Z",
     );
     expect(res.status).toBe(422);
-    expect(createClient).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("falha na RPC vira 500 com a razão, nunca dado pela metade", async () => {
@@ -222,5 +229,61 @@ describe("GET /api/v1/metrics/attendants — mediana e recorte por etiqueta", ()
     const res = await chamar();
     expect(res.status).toBe(403);
     expect(createClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/v1/metrics/attendants — nome e e-mail do atendente", () => {
+  it("só membro da organização ativa ganha nome e e-mail, numa consulta só (zero GoTrue)", async () => {
+    permitido();
+    servico.ligado = true;
+    const FORA = "44444444-4444-4444-8444-444444444444";
+    const chamadasGetUser: string[] = [];
+    const chamadasRpc: Array<{ funcao: string; args: Record<string, unknown> }> = [];
+    // O dublê da função SQL reproduz a REGRA dela: só quem tem vínculo com a
+    // `p_org` ganha linha; `FORA` não tem, então não aparece no mapa.
+    servico.admin.mockReturnValue({
+      rpc: async (funcao: string, args: Record<string, unknown>) => {
+        chamadasRpc.push({ funcao, args });
+        if (funcao !== "fn_nomes_dos_membros") {
+          return { data: null, error: { message: `rpc inesperado: ${funcao}` } };
+        }
+        const ids = (args.p_ids ?? []) as string[];
+        const linhas = ids
+          .filter((id) => id === OWNER)
+          .map((id) => ({ user_id: id, full_name: "Ana", email: "ana@exemplo.com" }));
+        return { data: linhas, error: null };
+      },
+      auth: {
+        admin: {
+          getUserById: async (id: string) => {
+            chamadasGetUser.push(id);
+            return { data: { user: null }, error: null };
+          },
+        },
+      },
+    });
+    const { client } = fakeSupabase({
+      data: { attendants: [atendente({}), atendente({ user_id: FORA })] },
+      error: null,
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    const res = await chamar();
+    expect(res.status).toBe(200);
+    const linhas = ((await res.json()) as { data: { attendants: Array<Record<string, unknown>> } })
+      .data.attendants;
+    const porId = new Map(linhas.map((l) => [l.user_id, l]));
+    expect(porId.get(OWNER)).toMatchObject({ name: "Ana", email: "ana@exemplo.com" });
+    expect(porId.get(FORA)).toMatchObject({ name: null, email: null });
+
+    // #4326 (item 3): nome E e-mail saem de UMA consulta, não de uma ida ao
+    // GoTrue por atendente (a rota pedia e-mail a `/admin/users/{id}`).
+    expect(
+      chamadasGetUser,
+      `a rota pediu ${chamadasGetUser.length} e-mails ao GoTrue; deveria ser 0, com uma consulta a fn_nomes_dos_membros`,
+    ).toHaveLength(0);
+    expect(chamadasRpc).toHaveLength(1);
+    expect(chamadasRpc[0]?.funcao).toBe("fn_nomes_dos_membros");
+    expect(chamadasRpc[0]?.args).toMatchObject({ p_org: ORG_ID });
   });
 });

@@ -14,6 +14,9 @@ vi.mock('@/lib/agent-engine/agent/intent-classifier', () => ({ classifyIntent: m
 vi.mock('@/lib/agent-engine/agent/agent-config', () => ({
   loadPublishedAgentConfigById: mocks.byId, loadPublishedAgentConfig: mocks.bySession,
   loadConversationAgentConfig: mocks.conversationAgent,
+  // #3722: a escolha do agente do número passa por aqui; o dublê deriva do
+  // `bySession` acima, sem público.
+  escolherAgenteDoNumero: async (...a: unknown[]) => ({ config: await (mocks.bySession as (...x: unknown[]) => unknown)(...a), motivo: 'primeiro_da_fila' }),
 }));
 vi.mock('@/lib/agent-engine/agent/reply-drafts', () => ({ generateReplyDraft: mocks.draft }));
 vi.mock('@/lib/atendimento/fronteira-server', () => ({
@@ -73,6 +76,8 @@ function setup(a: PublishedAgentConfig, b: PublishedAgentConfig, sticky: boolean
   mocks.bySession.mockResolvedValue(a);
   mocks.conversationAgent.mockResolvedValue(a);
   const query = vi.fn(async (sql: string, values: unknown[]) => {
+    // #5593: o turno pulado pelo handoff grava a pendência da pausa na conversa.
+    if (values.includes('inbound_pendente_na_pausa')) return { rows: [], rowCount: 1 };
     // Contexto curto do classificador (id do signal + limite): não pesa na seleção testada aqui.
     if (sql.includes('id<>$3')) {
       expect(values.slice(0, 2)).toEqual([ids.org, ids.conversation]);
