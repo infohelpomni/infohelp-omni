@@ -1,0 +1,28 @@
+# Janela do InfoHelp Omni 2.1
+
+**Estado: candidata; não atualizar produção com esta RC.** É uma atualização de uma instalação existente, não uma reinstalação. A atualização da VPS não foi executada.
+
+## Artefatos verificados
+
+GitHub Actions [#58](https://github.com/infohelpomni/infohelp-omni/actions/runs/47740899611), revisão `cc97a15fd6acd74b8ea50b4f492728194fb24780`. A etiqueta `empacotamento-omni-2.1-rc1` está presente nas quatro imagens. As configurações OCI nas duas arquiteturas identificam a mesma revisão. Use os digests abaixo para homologação, não a etiqueta mutável.
+
+| Imagem GHCR em `ghcr.io/infohelpomni/` | Digest do índice AMD64/ARM64 |
+| --- | --- |
+| deskcommcrm | sha256:24aa676c98670da196a2491459e6a3c9a4bf74c43bf164bce5ea01b58599e158 |
+| deskcomm-worker | sha256:641ae661804ec79066117bc4e51185c26b06a9f12b95cfeb90dcc506816778d5 |
+| deskcomm-scheduler | sha256:9cc0228fdb1425333d7372448c993de8fcb4a59eebb0604fdbe9273614bff2e3 |
+| deskcomm-voice-agent | sha256:dbd409290c4e57215fd633ac5c8af1b6e8e9d4f9f0abde4ced815c91da5799ea |
+
+## Antes do corte
+
+1. Na instalação existente, verificar saúde dos serviços, espaço, arquitetura, origem Git, configuração efetiva de Compose e identidade das imagens em execução. Registrar apenas nomes, versões e sinais de saúde. Não copiar `.env`, credenciais, sessão WhatsApp nem dados de cliente para o GitHub ou chats. Não fazer reset de Git: há configuração local que pode não estar versionada.
+2. A partir da raiz da instalação confirmada, `sudo bash omni.sh status` e `sudo env BACKUP_DIR=/opt/backups bash omni.sh backup-check` são verificações, não testes de restauração. Preparar backup fresco com banco, arquivos de storage, sessão WhatsApp e cópia privada da configuração efetiva (incluindo overrides de Supabase, Auth e SMTP, chaves, proxy e cron). Conferir que o snapshot WAHA não está vazio. Guardar uma cópia criptografada fora do volume de origem. Nunca colocar dados reais no laboratório de desenvolvimento.
+3. Ensaiar a recuperação numa instância vazia e isolada, sob controle da operação, com a mesma versão de banco/extensões, sem egressos para provedores e sem reutilizar números, callbacks ou credenciais ativas. Conferir contagens de registros, amostras de anexos e capacidade de recuperar os volumes. Medir duração. O ensaio com dados fictícios documentado em [VALIDACAO-2.1.md](VALIDACAO-2.1.md) não substitui esse passo.
+4. Na homologação, testar Google com cliente/conta e redirect próprios, recuperação com caixa de teste, e ida e volta do WhatsApp com linha de teste. Verificar anexos, landing/login InfoHelp, permissões e atribuição de atendente a um e a vários setores, entrada por número e que a fila antiga não mudou em organizações que ainda não ativaram os novos controles.
+5. Depois da aprovação técnica: publicar a release e confirmar que todas as imagens da revisão de release estão disponíveis para a VPS, preservando seus digests. Pré-baixar sem iniciar serviços, verificar compatibilidade e ensaiar o updater existente apontando para o alvo explícito em uma cópia isolada; não usar `omni.sh update` sem alvo durante o preparo. Só escolher o horário do corte quando houver retorno testado, pessoa disponível para validar e tempo reservado para recuperar.
+
+## Durante a janela
+
+- Registrar ponto de corte, versões e sinais vitais sem expor dados. Controlar duas atualizações simultâneas (painel/CLI), pausar entradas se o plano de recuperação exigir e não matar o processo no meio da migração.
+- Validar app, worker, scheduler, login, e-mail e WhatsApp; usar contas/linha de teste sem mandar mensagens para clientes. Checar se contatos, conversas, permissões e anexos continuaram acessíveis.
+- Se falhar, interromper a promoção. Retornar os contêineres só se o banco ainda estiver compatível. Após alterações incompatíveis, restaurar para alvo vazio, nunca por cima do banco em uso. Conciliar mensagens e outras gravações posteriores ao backup antes de redirecionar tráfego. Não declarar indisponibilidade zero sem uma medição.
