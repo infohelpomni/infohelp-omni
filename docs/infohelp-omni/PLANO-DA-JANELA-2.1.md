@@ -13,6 +13,13 @@ GitHub Actions [#58](https://github.com/infohelpomni/infohelp-omni/actions/runs/
 | deskcomm-scheduler | sha256:9cc0228fdb1425333d7372448c993de8fcb4a59eebb0604fdbe9273614bff2e3 |
 | deskcomm-voice-agent | sha256:dbd409290c4e57215fd633ac5c8af1b6e8e9d4f9f0abde4ced815c91da5799ea |
 
+## Homologar as imagens sem alterar os canais
+
+- O workflow do GitHub pode mover `stable` no GHCR depois de um push de tag `v*` que passe a checagem de ancestralidade da `main` e os testes. A marca “prerelease” na release do GitHub não desliga esse job. Um push na `main` também pode mover `latest`. A seleção da última release estável pelo updater/agent do GitHub é separada dos canais do GHCR. Não criar tag `v*`, não fazer merge na `main` e não usar `stable` ou `latest` para a prévia.
+- Usar um projeto Compose exclusivo na VM de homologação, checkout `cc97a15`, com banco, armazenamento, Auth e estado WAHA novos. As quatro variáveis `APP_IMAGE`, `WORKER_IMAGE`, `SCHEDULER_IMAGE` e `VOICE_AGENT_IMAGE` devem apontar para os respectivos `ghcr.io/infohelpomni/<imagem>@sha256:…` da tabela. Verificar os valores resolvidos com `docker compose ... config --images` e, depois da subida, conferir os digests/revisão dos contêineres, sem imprimir a configuração expandida. Telefonia é opcional: não ativá-la só para testar setores; registrar se o agente de voz não foi exercitado.
+- Usar endereço privado de homologação para navegador. Para Google, verificar o callback efetivo emitido pelo GoTrue de teste e cadastrar esse URI exato no cliente OAuth separado; um túnel por si só não valida o retorno OAuth. Para WhatsApp, usar somente a linha de teste, com callback interno do Compose; não expor o webhook publicamente para testar QR. Usar uma caixa controlada para a recuperação de senha. Não copiar credenciais, sessões ou volumes de produção.
+- Uma sessão curta de aceite: marca na landing/login, Google, recuperação por e-mail e login com nova senha, painel administrativo, WhatsApp de teste nos dois sentidos com anexo, contatos e conversas, roteamento de atendentes de um e de vários setores, e fila legada inalterada. Esse aceite valida as imagens; não substitui o ensaio do updater original, o teste do proxy compartilhado nem a restauração isolada do backup real.
+
 ## Antes do corte
 
 1. Na instalação existente, verificar saúde dos serviços, espaço, arquitetura, origem Git, configuração efetiva de Compose e identidade das imagens em execução. Registrar apenas nomes, versões e sinais de saúde. Não copiar `.env`, credenciais, sessão WhatsApp nem dados de cliente para o GitHub ou chats. Não fazer reset de Git: há configuração local que pode não estar versionada.
