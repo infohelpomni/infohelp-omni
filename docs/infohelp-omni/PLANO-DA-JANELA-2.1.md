@@ -40,6 +40,19 @@ GitHub Actions [#58](https://github.com/infohelpomni/infohelp-omni/actions/runs/
 - No ensaio com o updater real e no corte autorizado, checar a saída e o log privado `.deskcomm-banco.log` referentes à execução. Um aviso de banco incompleto impede aprovação mesmo que o updater marque “concluído”, os contêineres estejam saudáveis ou o processo termine com sucesso. Em ambas as versões, a saúde dos serviços pode desarmar o retorno automático das imagens. Não tratar esse retorno como prova de reversibilidade do banco.
 - Validar o esquema e as políticas de acesso e isolamento entre organizações. Comparar contagens e amostras de registros e anexos antes e depois; usar dados fictícios na homologação e não expor dados de clientes nos relatórios. Testar o roteamento com atendente de um setor, atendente de múltiplos setores e fila legada sem alteração. Se alguma verificação falhar, parar a promoção e aplicar o plano de diagnóstico ou retorno apropriado à camada afetada.
 
+## Recibo privado do ensaio de restauração
+
+Registrar data, versão original, duração e resultado de cada verificação. Guardar o recibo detalhado em local privado com o operador; no GitHub ou chat, compartilhar somente resultados resumidos, sem dados de clientes, credenciais ou links assinados.
+
+| Verificação | Evidência mínima para aprovar |
+| --- | --- |
+| Conjunto de backup e configuração | Mesmo carimbo para banco, WAHA e Storage local; manifestar tamanho e SHA-256 de cada arquivo e conferir após a transferência criptografada. Registrar que o operador preservou a configuração efetiva, inclusive o override Google/GoTrue, sem registrar seus valores secretos. |
+| Caminho do ensaio legado | No restore da 2.0.1, nenhum diretório pai pode conter `db-`: o script pode trocar esse trecho no caminho e procurar o arquivo WAHA errado. Conferir a presença dos arquivos ao lado do dump antes de executar. |
+| Banco e login vinculado | Comparar as contagens de negócio e os vínculos identidade Google → usuário (`auth.identities` / `auth.users`) do banco restaurado com o mesmo backup. Conferir esses vínculos offline; não entrar em contas reais no ambiente restaurado. |
+| Anexos recuperáveis | Conferir metadados de buckets/objetos contra o backup e realmente abrir amostras representativas pelo Storage isolado. Confirmar integridade do conteúdo quando houver checksum de referência; banco íntegro não implica que o arquivo existe. |
+| Sessões WhatsApp | Confirmar que o arquivo era presente e não vazio e que seu conteúdo foi restaurado no volume esperado, sem conectar ao WhatsApp. A mensagem “banco restaurado” precede a restauração de volumes e a ausência de WAHA pode fazer o script pular essa etapa. |
+| Isolamento | Usar banco e volumes vazios e dedicados, sem egressos para provedores reais. Testar Google e WhatsApp conectados apenas na prévia sintética, com as identidades de teste separadas. |
+
 ## Durante a janela
 
 - Registrar ponto de corte, versões e sinais vitais sem expor dados. Controlar duas atualizações simultâneas (painel/CLI), pausar entradas se o plano de recuperação exigir e não matar o processo no meio da migração.
