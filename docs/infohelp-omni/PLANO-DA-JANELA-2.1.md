@@ -61,7 +61,8 @@ Registrar data, versão original, duração e resultado de cada verificação. G
 
 ## Durante a janela
 
-- Registrar ponto de corte, versões e sinais vitais sem expor dados. Controlar duas atualizações simultâneas (painel/CLI), pausar entradas se o plano de recuperação exigir e não matar o processo no meio da migração.
+- Registrar o ponto de corte, versões e sinais vitais sem expor dados. Designar um único operador e usar uma única execução pelo terminal com alvo explícito. Antes de iniciar, confirmar que não há atualização, retorno ou backup em andamento ou pendente e escolher uma janela fora do horário efetivo do backup agendado. Durante a janela, ninguém deve acionar atualização ou retorno pelo painel nem iniciar outro backup manual. Pausar entradas apenas se o plano de recuperação exigir; não interromper o processo no meio da migração.
+- Ensaiar esse controle partindo da versão 2.0.1. Nela, o agente do painel usa `.update.lock`, mas o updater executado diretamente pelo terminal não usa essa trava. A versão candidata acrescenta travas, mas elas não protegem o início da primeira execução pelo script legado. Não confiar em apagar a linha do cron: o updater legado pode recriá-la cedo. Preservar os demais agendamentos do host. Se houver falha, verificar se o agente já iniciou retorno antes de comandar outro.
 - Validar app, worker, scheduler, login, e-mail e WhatsApp; usar contas/linha de teste sem mandar mensagens para clientes. Checar se contatos, conversas, permissões e anexos continuaram acessíveis.
 - Se falhar, interromper a promoção. Retornar os contêineres só se o banco ainda estiver compatível. Após alterações incompatíveis, restaurar para alvo vazio, nunca por cima do banco em uso. Conciliar mensagens e outras gravações posteriores ao backup antes de redirecionar tráfego. Não declarar indisponibilidade zero sem uma medição.
 
