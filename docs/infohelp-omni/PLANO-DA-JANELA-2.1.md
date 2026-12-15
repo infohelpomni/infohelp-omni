@@ -32,6 +32,21 @@ GitHub Actions [#58](https://github.com/infohelpomni/infohelp-omni/actions/runs/
 - **Landing e login.** Inspecionar o destino dos dois botões de demonstração e confirmar que o link independente de login abre a tela do cliente. O destino atual de demonstração por `mailto:` é provisório; confirmar a operação comercial da caixa antes de anunciar, sem disparar e-mails externos durante o ensaio.
 - **E-mail.** Registrar resultados separados para a recuperação de senha pelo SMTP do Supabase Auth e para o SMTP do aplicativo em um fluxo próprio, ambos com caixa de teste controlada. A prova GoTrue/Mailpit não comprova o SMTP do aplicativo nem a entrega em produção.
 
+## Numeração Omni: conferência antes de publicar
+
+O primeiro cabeçalho numérico do `CHANGELOG.md` candidato é do Deskcomm (1.138.0), não do Omni. O workflow herdado proporia 1.139.0 para uma funcionalidade ou 2.0.0 para uma major; ambos ficam abaixo da [release estável Omni v2.0.1](https://github.com/infohelpomni/infohelp-omni/releases/tag/v2.0.1). Não dispare o cortador herdado para ensaiar. Uma tag `v*` pode promover `stable`; homologação continua por digest, sem tag de versão.
+
+Para conferir a próxima release, confira [Latest no repositório Omni](https://github.com/infohelpomni/infohelp-omni/releases/latest) e também a versão instalada, separadamente. No checkout de preparação, passe a tag estável verificada a `--base-omni`. Esse modo lê os fragmentos reais, não escreve changelog ou tags e não consulta o GitHub sozinho. Com v2.0.1 e um fragmento válido de funcionalidade:
+
+```bash
+pnpm exec tsx scripts/cortar-release.ts --base-omni=v2.0.1 --alvo-omni=v2.1.0
+# Somente após decisão explícita do responsável de que a próxima versão será major:
+pnpm exec tsx scripts/cortar-release.ts --base-omni=v2.0.1 --major --alvo-omni=v3.0.0
+bash tests/shell/infohelp-omni-release-check.test.sh
+```
+
+Se não houver fragmentos válidos ou se o alvo não corresponder ao incremento, pare. Este ensaio não corrige o caminho automático do workflow nem valida a configuração do GitHub App. Antes de uma publicação autorizada, confira o número e o SHA no PR da release ou no fluxo manual do responsável; não execute o atualizador até as quatro imagens **versionadas** desse SHA estarem verificadas, além dos aceites da prévia e restauração.
+
 ## Antes do corte
 
 1. Na instalação existente, verificar saúde dos serviços, espaço, arquitetura, origem Git, configuração efetiva de Compose e identidade das imagens em execução. Registrar apenas nomes, versões e sinais de saúde. Não copiar `.env`, credenciais, sessão WhatsApp nem dados de cliente para o GitHub ou chats. Não fazer reset de Git: há configuração local que pode não estar versionada.
