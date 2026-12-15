@@ -32,6 +32,10 @@ GitHub Actions [#58](https://github.com/infohelpomni/infohelp-omni/actions/runs/
 - **Landing e login.** Inspecionar o destino dos dois botões de demonstração e confirmar que o link independente de login abre a tela do cliente. O destino atual de demonstração por `mailto:` é provisório; confirmar a operação comercial da caixa antes de anunciar, sem disparar e-mails externos durante o ensaio.
 - **E-mail.** Registrar resultados separados para a recuperação de senha pelo SMTP do Supabase Auth e para o SMTP do aplicativo em um fluxo próprio, ambos com caixa de teste controlada. A prova GoTrue/Mailpit não comprova o SMTP do aplicativo nem a entrega em produção.
 
+## Antes de preparar uma tag Omni
+
+Não use a primeira seção do changelog herdado como base: ela é Deskcomm 1.138.0, enquanto a [release estável Omni é v2.0.1](https://github.com/infohelpomni/infohelp-omni/releases/tag/v2.0.1). O cortador herdado pode propor uma versão abaixo da instalada. A [conferência só leitura e seu roteiro](https://github.com/infohelpomni/infohelp-omni/tree/homologacao/ensaio-versao-omni) estão em branch separada. Decida o número com o responsável antes de publicar; não use `v*`, `main`, `stable` ou `latest` para ensaiar. Só use as imagens versionadas depois de confirmar que as quatro correspondem ao mesmo SHA aprovado.
+
 ## Antes do corte
 
 1. Na instalação existente, verificar saúde dos serviços, espaço, arquitetura, origem Git, configuração efetiva de Compose e identidade das imagens em execução. Registrar apenas nomes, versões e sinais de saúde. Não copiar `.env`, credenciais, sessão WhatsApp nem dados de cliente para o GitHub ou chats. Não fazer reset de Git: há configuração local que pode não estar versionada.
