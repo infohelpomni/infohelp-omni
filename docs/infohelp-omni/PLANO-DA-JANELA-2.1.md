@@ -39,9 +39,9 @@ O primeiro cabeçalho numérico do `CHANGELOG.md` candidato é do Deskcomm (1.13
 Para conferir a próxima release, confira [Latest no repositório Omni](https://github.com/infohelpomni/infohelp-omni/releases/latest) e também a versão instalada, separadamente. No checkout de preparação, passe a tag estável verificada a `--base-omni`. Esse modo lê os fragmentos reais, não escreve changelog ou tags e não consulta o GitHub sozinho. Com v2.0.1 e um fragmento válido de funcionalidade:
 
 ```bash
-pnpm exec tsx scripts/cortar-release.ts --base-omni=v2.0.1 --alvo-omni=v2.1.0
+node --import tsx scripts/cortar-release.ts --base-omni=v2.0.1 --alvo-omni=v2.1.0
 # Somente após decisão explícita do responsável de que a próxima versão será major:
-pnpm exec tsx scripts/cortar-release.ts --base-omni=v2.0.1 --major --alvo-omni=v3.0.0
+node --import tsx scripts/cortar-release.ts --base-omni=v2.0.1 --major --alvo-omni=v3.0.0
 bash tests/shell/infohelp-omni-release-check.test.sh
 ```
 
