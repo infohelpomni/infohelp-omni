@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Ensaio local do CLI, com fragmentos fictícios e sem tocar no checkout.
 set -euo pipefail
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/scripts" "$tmp/lib" "$tmp/.changes"
@@ -10,7 +10,9 @@ cp -R "$root/lib/release" "$tmp/lib/"
 ln -s "$root/node_modules" "$tmp/node_modules"
 # Se alguém voltar a calcular a partir do histórico Deskcomm, a prova falha.
 printf '## [1.138.0] — 2026-12-01\n' > "$tmp/CHANGELOG.md"
-run() { (cd "$root" && pnpm exec tsx "$tmp/scripts/cortar-release.ts" "$@"); }
+tsx="$root/node_modules/.bin/tsx"
+[[ -x "$tsx" ]] || { echo 'Instale as dependências do checkout antes do ensaio.' >&2; exit 1; }
+run() { (cd "$root" && node --import tsx "$tmp/scripts/cortar-release.ts" "$@"); }
 reject() {
   local expected="$1" out
   shift
@@ -18,7 +20,10 @@ reject() {
     printf 'Esperava recusa, recebi sucesso: %s\n' "$out" >&2
     return 1
   fi
-  grep -F -- "$expected" <<< "$out"
+  if ! grep -F -- "$expected" <<< "$out"; then
+    printf 'Esperava %s, recebi: %s\n' "$expected" "$out" >&2
+    return 1
+  fi
 }
 base=--base-omni=v2.0.1
 reject 'nenhum fragmento' "$base"
