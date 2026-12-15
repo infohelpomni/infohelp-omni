@@ -76,6 +76,28 @@ Registrar data, versão original, duração e resultado de cada verificação. G
 - Validar app, worker, scheduler, login, e-mail e WhatsApp; usar contas/linha de teste sem mandar mensagens para clientes. Checar se contatos, conversas, permissões e anexos continuaram acessíveis.
 - Se falhar, interromper a promoção. Retornar os contêineres só se o banco ainda estiver compatível. Após alterações incompatíveis, restaurar para alvo vazio, nunca por cima do banco em uso. Conciliar mensagens e outras gravações posteriores ao backup antes de redirecionar tráfego. Não declarar indisponibilidade zero sem uma medição.
 
+## Recibo pós-corte: comprovar execução antes de ler o painel
+
+Aplicar no ensaio isolado que começa na 2.0.1 e na janela autorizada. Anotar o horário do fim da atualização e o nome efetivo do projeto Compose. Para a instalação padrão cujo diretório e projeto foram confirmados (`infohelp-omni`), rodar na **VPS** em dois blocos separados:
+
+```bash
+cd /opt/infohelp-omni
+```
+
+```bash
+sudo bash omni.sh status
+```
+
+Se o `cd` falhar, parar. `status` só lista contêineres em execução do projeto literal `infohelp-omni`; se o projeto efetivo tiver outro nome, filtrar pelo nome confirmado no Docker. Esse resumo não identifica as imagens.
+
+1. **Contêineres e aceite funcional.** Para app, worker e scheduler (e voice-agent se instalado), localizar o contêiner por projeto e serviço Compose, incluindo parados na busca. Com o ID do contêiner certo e a referência da imagem aprovada **já baixada**, repetir estes dois comandos por serviço, preenchendo `CONTAINER_ID` e `IMAGEM_APROVADA` (referência `ghcr.io/…@sha256:…` para o host):
+   ```bash
+   sudo docker image inspect --format '{{.Id}}' "$IMAGEM_APROVADA"
+   sudo docker container inspect --format '{{.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}sem-healthcheck{{end}}' "$CONTAINER_ID"
+   ```
+   O ID local da imagem esperada deve ser igual a `.Image` do contêiner. O digest publicado não é esse ID; anotar os dois separadamente, com o SHA aprovado, o estado e a saúde. Não aprovar contêiner divergente, ausente ou não saudável. Depois, concluir as verificações funcionais acima, incluindo envio e recebimento pela sessão WAHA existente em produção, com destino de teste e sem refazer pareamento só para conferir a versão. Na prévia, usar a sessão de teste; na cópia de restauração com dados reais, não conectar provedores.
+2. **Painel.** Conferir o intervalo efetivo do agente (cinco minutos era o histórico, não o atual confirmado). Após um intervalo, recarregar o painel e conferir se há relatório bem-sucedido posterior ao corte, com versão e confirmação de execução compatíveis com o recibo. A versão do checkout (`git describe`) e o horário do último contato, sozinhos, não provam quais imagens rodam. Uma imagem de branch da prévia também não prova confirmação de uma release versionada. Se só o painel estiver atrasado, marcar “painel não confirmado” e verificar cron e registro de comunicação em modo de leitura. **Não** clicar em Atualizar, rodar `agent.sh` manualmente ou repetir o updater para atualizar um rótulo. Se a execução ou a função divergir, parar o aceite e seguir o plano de retorno.
+
 ## Prova complementar de autenticação (07/12/2026)
 
 Em uma rede Docker interna de laboratório, PostgreSQL 15, GoTrue 2.196.0 e Mailpit executaram um fluxo real de recuperação com usuário fictício: mensagem SMTP capturada com assunto da marca, link aceito pelo GoTrue, troca de senha e login com a nova senha. O cliente exercitou a API, não a interface do navegador. Não foi usado o SMTP da VPS e não houve mensagens externas; isso não cobre a configuração efetiva de produção. A liberação por Google OAuth e WhatsApp real continua pendente.
