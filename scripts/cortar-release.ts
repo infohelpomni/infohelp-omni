@@ -93,7 +93,43 @@ function hoje(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/**
+ * Conferência do fork para a próxima release. A base é informada após conferir
+ * a última release estável do Omni no GitHub, nunca inferida do CHANGELOG
+ * importado. Este modo só lê fragmentos e não altera arquivos nem tags.
+ */
+function conferirOmni(argv: readonly string[]): number {
+  const bases = argv.filter((a) => a.startsWith("--base-omni="));
+  const alvos = argv.filter((a) => a.startsWith("--alvo-omni="));
+  if (bases.length !== 1 || alvos.length > 1 ||
+      argv.filter((a) => a === "--major").length > 1 ||
+      argv.some((a) => a !== "--major" && !a.startsWith("--base-omni=") && !a.startsWith("--alvo-omni="))) {
+    throw new Error("uso (só leitura): --base-omni=vX.Y.Z [--alvo-omni=vX.Y.Z] [--major]");
+  }
+  function tag(valor: string): string {
+    const m = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(valor);
+    if (!m?.[1] || !m[1].split(".").every((n) => Number.isSafeInteger(Number(n)))) {
+      throw new Error(`tag estável inválida: ${valor}`);
+    }
+    return m[1];
+  }
+
+  const base = tag(bases[0]!.slice("--base-omni=".length));
+  const alvo = alvos[0] ? tag(alvos[0].slice("--alvo-omni=".length)) : undefined;
+  const fragmentos = lerFragmentos(DIR_FRAGMENTOS);
+  const bump = calcularBump(fragmentos.map((f) => f.impacto), argv.includes("--major"));
+  const versao = tag(`v${proximaVersao(base, bump)}`);
+  if (alvo !== undefined && alvo !== versao) {
+    throw new Error(`alvo Omni v${alvo} recusado: com base v${base} e incremento ${bump}, o alvo é v${versao}`);
+  }
+  process.stdout.write(`Omni v${base} + ${bump} = v${versao} (${fragmentos.length} fragmento(s); somente leitura)\n`);
+  return 0;
+}
+
 function main(argv: readonly string[]): number {
+  if (argv.some((a) => a.startsWith("--base-omni=") || a.startsWith("--alvo-omni="))) {
+    return conferirOmni(argv);
+  }
   const escrever = argv.includes("--escrever");
   const soAVersao = argv.includes("--versao-do-changelog");
   const pedidoMajor = argv.includes("--major");
