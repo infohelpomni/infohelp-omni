@@ -1,0 +1,15 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	route {
+		@waha_global path /api/v1/webhooks/waha
+		respond @waha_global 403
+
+		@supabase path /auth/v1 /auth/v1/* /rest/v1 /rest/v1/* /realtime/v1 /realtime/v1/* /storage/v1 /storage/v1/* /functions/v1 /functions/v1/* /graphql/v1 /graphql/v1/*
+		reverse_proxy @supabase supabase-envoy:8000
+		reverse_proxy app:3000
+	}
+}
