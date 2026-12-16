@@ -1,0 +1,23 @@
+# Último arquivo da pilha sintética, nunca usar no servidor de produção.
+services:
+  caddy:
+    ports: !override
+      - name: preview
+        target: 8080
+        published: "${OMNI_PREVIEW_PORT:-18861}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    environment: !reset {}
+    networks: !override
+      internal: {}
+      supabase_private: {}
+    volumes: !override
+      - ./docs/infohelp-omni/preview/Caddyfile.preview:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+  scheduler:
+    networks: !override [internal, supabase_private]
+
+networks:
+  supabase_private: !override
+    driver: bridge
