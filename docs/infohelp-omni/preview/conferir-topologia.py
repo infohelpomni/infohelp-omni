@@ -1,0 +1,98 @@
+"""Read only: consume `compose config --format json` without leaking its env."""
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+IMAGENS = {
+    "app": "ghcr.io/infohelpomni/deskcommcrm@sha256:24aa676c98670da196a2491459e6a3c9a4bf74c43bf164bce5ea01b58599e158",
+    "worker": "ghcr.io/infohelpomni/deskcomm-worker@sha256:641ae661804ec79066117bc4e51185c26b06a9f12b95cfeb90dcc506816778d5",
+    "scheduler": "ghcr.io/infohelpomni/deskcomm-scheduler@sha256:9cc0228fdb1425333d7372448c993de8fcb4a59eebb0604fdbe9273614bff2e3"
+}
+PILHA = {"app", "worker", "scheduler", "caddy", "redis", "srh", "waha"}
+REDE_DB = "supabase_private"
+
+
+def conferir(modelo, projeto, porta, raiz):
+    def exigir(ok, motivo):
+        if not ok:
+            raise ValueError(motivo)
+
+    exigir(re.fullmatch(r"omni-preview-[a-z0-9][a-z0-9-]*", projeto), "nome de projeto fora do padrão de prévia")
+    exigir(1024 <= porta <= 65535, "porta inválida")
+    exigir(modelo.get("name") == projeto, "projeto resolvido não é o aprovado")
+    redes = modelo["networks"]
+    volumes = modelo["volumes"]
+    servicos = modelo["services"]
+    exigir(PILHA | {"supabase-db", "supabase-envoy"} <= servicos.keys(), "faltam serviços da pilha sintética")
+    exigir(not modelo.get("configs") and not modelo.get("secrets"), "configs e secrets externos ao contrato da prévia")
+    for tipo, recursos in (("rede", redes), ("volume", volumes)):
+        for chave, item in recursos.items():
+            exigir(item.get("name") == f"{projeto}_{chave}" and not item.get("external"),
+                   f"{tipo} não pertence exclusivamente ao projeto")
+            exigir(not item.get("driver_opts") and item.get("driver") in (None, "bridge" if tipo == "rede" else "local"),
+                   f"driver ou opção de {tipo} fora do contrato")
+    exigir(REDE_DB in redes, "rede privada de banco ausente")
+    for s in ("caddy", "app", "worker", "scheduler", "supabase-envoy", "supabase-db"):
+        exigir(REDE_DB in servicos[s].get("networks", {}), "serviço necessário fora da rede privada de banco")
+
+    for s, spec in servicos.items():
+        exigir(not spec.get("profiles") and s not in {"voice-agent", "asterisk", "wacalls"},
+               "perfil opcional ativo")
+        proibidos = ("container_name", "network_mode", "ipc", "pid", "privileged", "devices",
+                     "device_cgroup_rules", "volumes_from", "external_links", "extra_hosts", "use_api_socket")
+        exigir(not any(spec.get(k) for k in proibidos), "serviço usa identidade/recurso do host")
+        portas = spec.get("ports", [])
+        if s == "caddy":
+            exigir(len(portas) == 1, "Caddy deve publicar exatamente uma porta")
+            p = portas[0]
+            exigir(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == str(porta)
+                   and p.get("target") == 8080 and p.get("protocol") == "tcp",
+                   "porta do Caddy não é o loopback aprovado")
+        else:
+            exigir(not portas, "publicação fora do Caddy")
+        conf_caddy = False
+        for m in spec.get("volumes", []):
+            tipo, fonte, alvo = (m.get(k) for k in ("type", "source", "target"))
+            if tipo == "volume":
+                exigir(fonte in volumes, "volume não declarado ou anônimo")
+            elif tipo == "bind":
+                resolver = Path(fonte).resolve(strict=True)
+                conf_caddy = conf_caddy or (s == "caddy" and alvo == "/etc/caddy/Caddyfile"
+                             and resolver == raiz / "docs/infohelp-omni/preview/Caddyfile.preview")
+                exigir(m.get("read_only") and resolver.is_file() and resolver.is_relative_to(raiz)
+                       and resolver.name not in {".env", "docker.sock"} and
+                       (s != "caddy" or (alvo == "/etc/caddy/Caddyfile" and conf_caddy)),
+                       "bind fora do contrato: apenas arquivos locais e somente leitura")
+            else:
+                raise ValueError("tipo de montagem fora do contrato")
+        if s == "caddy":
+            exigir(conf_caddy, "Caddyfile de prévia ausente")
+        if s in IMAGENS:
+            exigir(spec.get("image") == IMAGENS[s], "digest de imagem Omni divergente")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("projeto")
+    parser.add_argument("porta", type=int)
+    parser.add_argument("checkout", type=Path)
+    args = parser.parse_args()
+    try:
+        modelo = json.load(sys.stdin)
+        conferir(modelo, args.projeto, args.porta, args.checkout.resolve(strict=True))
+    except ValueError as e:
+        # Nunca reproduzir o JSON nem valores de variáveis.
+        motivo = "JSON inválido" if isinstance(e, json.JSONDecodeError) else str(e)
+        print(f"Prévia recusada: {motivo}", file=sys.stderr)
+        return 1
+    except (OSError, KeyError, AttributeError, TypeError):
+        print("Prévia recusada: modelo incompleto ou arquivo ausente", file=sys.stderr)
+        return 1
+    print("Modelo aprovado: uma porta Caddy em loopback, rede e volumes do projeto; nada iniciado.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
