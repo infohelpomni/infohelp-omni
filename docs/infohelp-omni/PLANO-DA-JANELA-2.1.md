@@ -78,6 +78,13 @@ Registrar data, versão original, duração e resultado de cada verificação. G
 - Validar app, worker, scheduler, login, e-mail e WhatsApp; usar contas/linha de teste sem mandar mensagens para clientes. Checar se contatos, conversas, permissões e anexos continuaram acessíveis.
 - Se falhar, interromper a promoção. Retornar os contêineres só se o banco ainda estiver compatível. Após alterações incompatíveis, restaurar para alvo vazio, nunca por cima do banco em uso. Conciliar mensagens e outras gravações posteriores ao backup antes de redirecionar tráfego. Não declarar indisponibilidade zero sem uma medição.
 
+### Decisão do operador imediatamente antes de iniciar
+
+- No ensaio isolado com a 2.0.1, medir a atualização, as verificações e o caminho mais demorado de retorno/restauração aplicável. Usar a soma conservadora dessas durações, incluindo conciliação e margem, para calcular a **última hora de início**: subtrair esse tempo do primeiro limite confirmado (fim da janela, início do próximo backup confirmado ou fim da disponibilidade do operador). Não usar horários ou durações históricos como se fossem atuais.
+- Na hora de decidir, anotar UTC, tempo restante, operador disponível até o fim, backup verificado e estado atual dos agendamentos. Separadamente, conferir sinais agregados e atualizados de mensagens recentes recebidas/enviadas e de trabalho ainda em andamento, incluindo envios enfileirados e processamento automático quando habilitado. Identificar e validar a fonte em leitura para a versão instalada no ensaio; não depender de métricas ou do novo adiamento automático do upstream. Não registrar clientes, conversas ou segredos.
+- Autorizar o início só se os demais critérios do roteiro passaram, se o CRM estiver calmo com evidência recente e se houver tempo para validar ou voltar. Se houver atividade, se a observação estiver antiga/indisponível, se o operador não puder acompanhar ou se passar da última hora, adiar. Não parar atendimento nem interromper uma migração em curso para satisfazer esta checagem. Calma não garante indisponibilidade zero.
+- Exercitar com dados fictícios: envio em andamento → adiar; operação calma com tempo → elegível se todos os outros critérios passaram; operação calma sem tempo → adiar. No repasse ao operador, dar um comando por etapa rotulada (Windows, VM de homologação ou VPS), com resultado esperado e condição de parada.
+
 ## Recibo pós-corte: comprovar execução antes de ler o painel
 
 Aplicar no ensaio isolado que começa na 2.0.1 e na janela autorizada. Anotar o horário do fim da atualização e o nome efetivo do projeto Compose. Para a instalação padrão cujo diretório e projeto foram confirmados (`infohelp-omni`), rodar na **VPS** em dois blocos separados:
