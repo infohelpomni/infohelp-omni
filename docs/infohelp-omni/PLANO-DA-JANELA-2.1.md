@@ -71,6 +71,14 @@ Registrar data, versão original, duração e resultado de cada verificação. G
 | Sessões WhatsApp | Confirmar que o arquivo era presente e não vazio e que seu conteúdo foi restaurado no volume esperado, sem conectar ao WhatsApp. A mensagem “banco restaurado” precede a restauração de volumes e a ausência de WAHA pode fazer o script pular essa etapa. |
 | Isolamento | Usar banco e volumes vazios e dedicados, sem egressos para provedores reais. Testar Google e WhatsApp conectados apenas na prévia sintética, com as identidades de teste separadas. |
 
+### Ensaio da fronteira entre o banco e os anexos
+
+O [backup da 2.0.1](https://github.com/infohelpomni/infohelp-omni/blob/v2.0.1/hostgator-setup-kit/backup.sh#L22-L83) copia SQL, WAHA e Storage local em sequência. A [pausa dos clientes do banco](https://github.com/infohelpomni/infohelp-omni/blob/v2.0.1/hostgator-setup-kit/update.sh#L424-L428) vem depois. Mesmo carimbo e hashes íntegros não provam que os arquivos e o SQL representam o mesmo instante.
+
+1. Só no ensaio isolado, com provedores desconectados, gravar uma mensagem fictícia com anexo A antes do dump. Em uma rodada separada, gravar mensagem e anexo B depois do dump e antes do arquivo de Storage local. Registrar em UTC os limites observados de cada cópia e da pausa, IDs fictícios e hashes. Se não for possível cronometrar de forma controlada no ensaio, marcar o caso como não executado; não repetir em produção nem alterar o updater.
+2. Na cópia restaurada, abrir A pelo Storage e comparar seu SHA-256. Procurar B no arquivo de Storage e na conversa separadamente: mesmo que o arquivo esteja no pacote, a mensagem posterior ao dump está fora do recorte SQL. Não contabilizar B como mensagem recuperada nem reenviar nada. Se o Storage não for local, fazer a comparação com o ponto de captura efetivo do backend.
+3. Antes de liberar o corte real, designar quem vai reconciliar gravações desde o ponto de captura do SQL até a troca de tráfego e validar como fará isso. Em caso de retorno, preservar a origem e confrontar registros e anexos com o destino antes de redirecionar clientes. Não presumir reentrega pelo WhatsApp. Sem método verificado, adiar o corte. O ensaio fictício não substitui a restauração do backup real.
+
 ## Durante a janela
 
 - Registrar o ponto de corte, versões e sinais vitais sem expor dados. Designar um único operador e usar uma única execução pelo terminal com alvo explícito. Antes de iniciar, confirmar que não há atualização, retorno ou backup em andamento ou pendente e escolher uma janela fora do horário efetivo do backup agendado. Durante a janela, ninguém deve acionar atualização ou retorno pelo painel nem iniciar outro backup manual. Pausar entradas apenas se o plano de recuperação exigir; não interromper o processo no meio da migração.
