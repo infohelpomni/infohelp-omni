@@ -25,12 +25,16 @@ VOICE_AGENT_IMAGE=ghcr.io/infohelpomni/deskcomm-voice-agent@sha256:dbd409290c4e5
 ENV
 cat > synthetic-render.yml <<'YAML'
 services:
-  supabase-db:
+  db:
     image: scratch
-    networks: [supabase_private]
-  supabase-envoy:
+    networks:
+      supabase_private:
+        aliases: [supabase-db]
+  api-gw:
     image: scratch
-    networks: [supabase_private]
+    networks:
+      supabase_private:
+        aliases: [supabase-envoy]
 YAML
 frontend=(docker compose)
 if [[ -n ${COMPOSE_BIN:-} ]]; then frontend=("$COMPOSE_BIN"); fi
