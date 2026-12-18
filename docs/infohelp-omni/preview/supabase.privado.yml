@@ -1,0 +1,84 @@
+# Aplicar depois do Compose vendor, apenas no projeto descartável Omni.
+services:
+  studio:
+    container_name: !reset null
+    networks: !override
+      supabase_private: {}
+    volumes: !override
+      - omni-snippets:/app/snippets
+      - ./.omni-preview-vendor/docker/volumes/functions/main/index.ts:/app/edge-functions/main/index.ts:ro
+      - ./.omni-preview-vendor/docker/volumes/functions/hello/index.ts:/app/edge-functions/hello/index.ts:ro
+  api-gw:
+    container_name: !reset null
+    networks: !override
+      supabase_private:
+        aliases: [envoy, kong, supabase-envoy]
+    ports: !reset []
+    volumes: !override
+      - ./.omni-preview-vendor/docker/volumes/api/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./.omni-preview-vendor/docker/volumes/api/envoy/cds.yaml:/etc/envoy/cds.yaml:ro
+      - ./.omni-preview-vendor/docker/volumes/api/envoy/lds.template.yaml:/etc/envoy/lds.template.yaml:ro
+      - ./.omni-preview-vendor/docker/volumes/api/envoy/docker-entrypoint.sh:/docker-entrypoint.sh:ro
+  auth:
+    container_name: !reset null
+    networks: !override
+      supabase_private: {}
+  rest:
+    container_name: !reset null
+    networks: !override
+      supabase_private: {}
+  realtime:
+    container_name: !reset null
+    networks: !override
+      supabase_private:
+        aliases: [realtime-dev.supabase-realtime]
+  storage:
+    container_name: !reset null
+    networks: !override
+      supabase_private: {}
+    volumes: !override
+      - omni-storage:/var/lib/storage
+  imgproxy:
+    container_name: !reset null
+    networks: !override
+      supabase_private: {}
+    volumes: !override
+      - omni-storage:/var/lib/storage
+  meta:
+    container_name: !reset null
+    networks: !override
+      supabase_private: {}
+  functions:
+    container_name: !reset null
+    networks: !override
+      supabase_private: {}
+    volumes: !override
+      - ./.omni-preview-vendor/docker/volumes/functions/main/index.ts:/home/deno/functions/main/index.ts:ro
+      - ./.omni-preview-vendor/docker/volumes/functions/hello/index.ts:/home/deno/functions/hello/index.ts:ro
+      - deno-cache:/root/.cache/deno
+  db:
+    container_name: !reset null
+    networks: !override
+      supabase_private:
+        aliases: [supabase-db]
+    volumes: !override
+      - ./.omni-preview-vendor/docker/volumes/db/realtime.sql:/docker-entrypoint-initdb.d/migrations/99-realtime.sql:ro
+      - ./.omni-preview-vendor/docker/volumes/db/webhooks.sql:/docker-entrypoint-initdb.d/init-scripts/98-webhooks.sql:ro
+      - ./.omni-preview-vendor/docker/volumes/db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
+      - ./.omni-preview-vendor/docker/volumes/db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro
+      - omni-pg:/var/lib/postgresql/data
+      - ./.omni-preview-vendor/docker/volumes/db/_supabase.sql:/docker-entrypoint-initdb.d/migrations/97-_supabase.sql:ro
+      - ./.omni-preview-vendor/docker/volumes/db/logs.sql:/docker-entrypoint-initdb.d/migrations/99-logs.sql:ro
+      - ./.omni-preview-vendor/docker/volumes/db/pooler.sql:/docker-entrypoint-initdb.d/migrations/99-pooler.sql:ro
+      - db-config:/etc/postgresql-custom
+  supavisor:
+    container_name: !reset null
+    networks: !override
+      supabase_private: {}
+    ports: !reset []
+    volumes: !override
+      - ./.omni-preview-vendor/docker/volumes/pooler/pooler.exs:/etc/pooler/pooler.exs:ro
+volumes:
+  omni-pg:
+  omni-storage:
+  omni-snippets:
