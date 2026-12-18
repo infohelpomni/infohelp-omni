@@ -11,6 +11,7 @@ cp "$raiz"/docker-compose.{prod,single-server}.yml "$tmp"
 cp "$origem"/{Caddyfile.preview,compose.privado.yml,conferir-topologia.py} "$tmp/$dest"
 cd "$tmp"
 cat > .env <<'ENV'
+WAHA_IMAGE=devlikeapro/waha@sha256:292034dc935fcc63882ebd960d328c35e8776a5610305979290e43c530591134
 DOMAIN=omni-preview.test
 ACME_EMAIL=preview@example.invalid
 SRH_TOKEN=ficcao
@@ -35,7 +36,7 @@ frontend=(docker compose)
 if [[ -n ${COMPOSE_BIN:-} ]]; then frontend=("$COMPOSE_BIN"); fi
 compose=(env -i PATH="$PATH" HOME="$HOME" "${frontend[@]}" --env-file .env -p omni-preview-render
   -f docker-compose.prod.yml -f docker-compose.single-server.yml -f synthetic-render.yml)
-check=(python3 "$dest/conferir-topologia.py" omni-preview-render 18861 "$tmp")
+check=(python3 "$dest/conferir-topologia.py" omni-preview-render 18861 "$tmp" amd64)
 "${compose[@]}" -f "$dest/compose.privado.yml" config --quiet
 "${compose[@]}" -f "$dest/compose.privado.yml" config --format json | "${check[@]}"
 recusar() {
@@ -53,3 +54,16 @@ sed 's/ports: !override/ports:/' "$dest/compose.privado.yml" > aditivo.yml
 recusar aditivo.yml 'Caddy deve publicar exatamente uma porta'
 sed '/^networks:/,$d' "$dest/compose.privado.yml" > externa.yml
 recusar externa.yml 'rede não pertence exclusivamente ao projeto'
+
+sed 's|^WAHA_IMAGE=.*|WAHA_IMAGE=devlikeapro/waha:latest-2026.10.1|' .env > antigo.env
+saida="$(env -i PATH="$PATH" HOME="$HOME" "${frontend[@]}" --env-file antigo.env -p omni-preview-render \
+  -f docker-compose.prod.yml -f docker-compose.single-server.yml -f synthetic-render.yml \
+  -f "$dest/compose.privado.yml" config --format json | "${check[@]}" 2>&1)" && {
+    printf '%s\n' 'Erro: tag antiga aceita.' >&2; exit 1;
+  }
+grep -F -- 'digest WAHA não corresponde à arquitetura' <<<"$saida"
+sed 's|^WAHA_IMAGE=.*|WAHA_IMAGE=devlikeapro/waha@sha256:033bedbea8bdd72e20f1e56d7f36d7678a60f45a3a33749df262b2c51835bde4|' .env > arm.env
+env -i PATH="$PATH" HOME="$HOME" "${frontend[@]}" --env-file arm.env -p omni-preview-render \
+  -f docker-compose.prod.yml -f docker-compose.single-server.yml -f synthetic-render.yml \
+  -f "$dest/compose.privado.yml" config --format json |
+  python3 "$dest/conferir-topologia.py" omni-preview-render 18861 "$tmp" arm64
