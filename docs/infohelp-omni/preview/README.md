@@ -6,9 +6,31 @@
 bash docs/infohelp-omni/preview/ensaiar-config.sh
 ```
 
+## Conferir a pilha Supabase de referência sem iniciar contêineres
+
+No checkout de homologação, obter Supabase `self-hosted/v0.8.1` em `.omni-preview-vendor` e confirmar o commit `8c7a4d9dbbaf8b552893822e89d7bf06f33f9220`. Usar os arquivos do fornecedor em `docker/`, sem alterações. O overlay local mantém as chaves de serviço do fornecedor, remove portas e nomes fixos e põe banco e arquivos em volumes do projeto; o checker exige dono único para cada alias e só aceita os binds de arquivos locais da configuração.
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse --branch self-hosted/v0.8.1 https://github.com/supabase/supabase.git .omni-preview-vendor
+```
+
+```bash
+git -C .omni-preview-vendor rev-parse HEAD
+```
+
+```bash
+git -C .omni-preview-vendor sparse-checkout set docker
+```
+
+```bash
+bash docs/infohelp-omni/preview/ensaiar-supabase.sh
+```
+
+Parar se o commit diferir ou se qualquer comando falhar. O ensaio validou o Compose com os serviços reais do fornecedor, além de bloquear alias duplicado e bind inexistente. As variáveis de exemplo são copiadas só para uma pasta descartável de renderização: **não usar a configuração do teste para subir serviços.** Nada foi executado em PG17, Auth ou Storage.
+
 ## Verificar o modelo real da VM
 
-1. Em checkout descartável da revisão empacotada, com estes arquivos de prévia, preparar um `.env` **exclusivamente sintético** e `supabase.preview.yml` de laboratório. Os serviços `supabase-db` e `supabase-envoy`, e os demais serviços da instalação sintética, devem usar a rede `supabase_private` criada no mesmo projeto. Usar volumes novos e os quatro digests do roteiro. Não copiar um `.env` nem volumes de outra instalação. Escolher o digest WAHA para o daemon Docker local da VM conforme a tabela abaixo e gravar na variável `WAHA_IMAGE` do `.env` sintético, com engine `NOWEB`. O ensaio com marcadores não substitui esse arquivo.
+1. Em checkout descartável da revisão empacotada, com estes arquivos de prévia, preparar um `.env` **exclusivamente sintético** e usar a pilha Supabase e o overlay validados acima. Os serviços `db` e `api-gw` usam os aliases `supabase-db` e `supabase-envoy` na rede `supabase_private` criada no projeto. Usar volumes novos e os quatro digests do roteiro. Não copiar um `.env` nem volumes de outra instalação. Escolher o digest WAHA para o daemon Docker local da VM conforme a tabela abaixo e gravar na variável `WAHA_IMAGE` do `.env` sintético, com engine `NOWEB`. Gerar senhas e chaves novas para a VM; não usar os valores de exemplo. A origem privada do navegador é a mesma para `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL` e `API_EXTERNAL_URL`; `SUPABASE_SERVER_URL` usa o gateway interno `http://supabase-envoy:8000`. O banco do Omni deve alcançar somente `supabase-db` nesta rede. Desligar provedores reais e usar um SMTP de teste interno ou mantê-lo sem saída.
 2. Em Bash, da raiz do checkout, com Compose 2.24.4+ (o ensaio usou 2.39.4) e Python 3.9+, validar o modelo real. Use nome de projeto novo e confira se ele não tem contêineres, redes nem volumes anteriores. Se mudar a porta, anote o mesmo número em `OMNI_PREVIEW_PORT` no `.env` da prévia e na última linha. Não mostre o JSON expandido; o filtro lê e descarta os valores de ambiente.
 
 ```bash
@@ -16,7 +38,8 @@ set -o pipefail
 projeto=omni-preview-ensaio01
 arquitetura=amd64  # usar arm64 se o daemon local for ARM64
 compose=(env -i PATH="$PATH" HOME="$HOME" docker compose --env-file .env -p "$projeto"
-  -f docker-compose.prod.yml -f docker-compose.single-server.yml -f supabase.preview.yml
+  -f docker-compose.prod.yml -f docker-compose.single-server.yml -f .omni-preview-vendor/docker/docker-compose.yml
+  -f docs/infohelp-omni/preview/supabase.privado.yml
   -f docs/infohelp-omni/preview/compose.privado.yml)
 "${compose[@]}" config --quiet &&
 "${compose[@]}" config --images &&
@@ -26,6 +49,10 @@ compose=(env -i PATH="$PATH" HOME="$HOME" docker compose --env-file .env -p "$pr
 
 3. Na própria VM, conferir com `ss -H -ltn 'sport = :18861'` que a porta **está livre** antes de qualquer subida. Se houver listener, não parar o ocupante: escolher outra porta e repetir toda a conferência. A única publicação permitida é o proxy em `127.0.0.1`. Este passe verifica topologia, não isolamento de tráfego de saída nem credenciais.
 4. Em uma subida de laboratório separada, verificar a publicação efetiva e o acesso pelo túnel privado até o Caddy. Sem autenticar, verificar que `/auth/v1/health` chega ao gateway Supabase, `/auth/callback` chega ao app (resposta sem código não prova login) e o webhook global retorna 403 no ingresso. O Caddyfile de ensaio roda HTTP; não comprova HTTPS/cookies Secure. Configurar a origem exata autorizada para os dois retornos de OAuth antes de usar a conta Google de teste ou parear a linha de WhatsApp de teste. Nunca conectar esses provedores no ensaio de restauração do backup real.
+
+## Critério antes de envolver o operador
+
+Em execução de laboratório separada, iniciar primeiro as dependências sintéticas. Registrar versão e extensões do banco; o fornecedor começa em PG17.6, o que não prova a versão da VPS. Confirmar o alvo vazio para o Omni e aplicar `vector`, `citext` e `pg_trgm` em `public` e o `supabase/baseline.sql` da RC1 com `ON_ERROR_STOP=1`, conforme o [instalador da RC1](https://github.com/infohelpomni/infohelp-omni/blob/cc97a15fd6acd74b8ea50b4f492728194fb24780/hostgator-setup-kit/install.sh#L2040-L2105). Não rodar o instalador inteiro. Semear usuário/organização fictícios, provar login com senha na organização certa e abrir um anexo sintético antes de pedir Google ou QR. A restauração do backup real é outro ambiente, sem provedores conectados.
 
 ## WAHA NOWEB na prévia
 
