@@ -29,7 +29,7 @@ def conferir(modelo, projeto, porta, raiz, arquitetura):
     redes = modelo["networks"]
     volumes = modelo["volumes"]
     servicos = modelo["services"]
-    exigir(PILHA | {"supabase-db", "supabase-envoy"} <= servicos.keys(), "faltam serviços da pilha sintética")
+    exigir(PILHA | {"db", "api-gw"} <= servicos.keys(), "faltam serviços da pilha sintética")
     exigir(not modelo.get("configs") and not modelo.get("secrets"), "configs e secrets externos ao contrato da prévia")
     for tipo, recursos in (("rede", redes), ("volume", volumes)):
         for chave, item in recursos.items():
@@ -38,8 +38,16 @@ def conferir(modelo, projeto, porta, raiz, arquitetura):
             exigir(not item.get("driver_opts") and item.get("driver") in (None, "bridge" if tipo == "rede" else "local"),
                    f"driver ou opção de {tipo} fora do contrato")
     exigir(REDE_DB in redes, "rede privada de banco ausente")
-    for s in ("caddy", "app", "worker", "scheduler", "supabase-envoy", "supabase-db"):
+    for s in ("caddy", "app", "worker", "scheduler", "api-gw", "db"):
         exigir(REDE_DB in servicos[s].get("networks", {}), "serviço necessário fora da rede privada de banco")
+
+    for alias, dono in (("supabase-db", "db"), ("supabase-envoy", "api-gw")):
+        for servico, spec in servicos.items():
+            redes_servico = spec.get("networks", {})
+            ocorrencias = [(rede, nome) for rede, entrada in redes_servico.items()
+                           for nome in ((entrada or {}).get("aliases") or []) if nome.casefold() == alias]
+            exigir(servico != alias and ocorrencias == ([(REDE_DB, alias)] if servico == dono else []),
+                   "alias Supabase ausente, duplicado ou na rede incorreta")
 
     waha = servicos["waha"]
     exigir(waha.get("image") == WAHA_POR_ARQUITETURA[arquitetura], "digest WAHA não corresponde à arquitetura da prévia")
@@ -69,7 +77,10 @@ def conferir(modelo, projeto, porta, raiz, arquitetura):
                 resolver = Path(fonte).resolve(strict=True)
                 conf_caddy = conf_caddy or (s == "caddy" and alvo == "/etc/caddy/Caddyfile"
                              and resolver == raiz / "docs/infohelp-omni/preview/Caddyfile.preview")
-                exigir(m.get("read_only") and resolver.is_file() and resolver.is_relative_to(raiz)
+                vendor = raiz / ".omni-preview-vendor/docker/volumes"
+                exigir(m.get("read_only") and resolver.is_file() and
+                       (conf_caddy or (s in {"studio", "api-gw", "db", "supavisor", "functions"}
+                                       and resolver.is_relative_to(vendor)))
                        and resolver.name not in {".env", "docker.sock"} and
                        (s != "caddy" or (alvo == "/etc/caddy/Caddyfile" and conf_caddy)),
                        "bind fora do contrato: apenas arquivos locais e somente leitura")
