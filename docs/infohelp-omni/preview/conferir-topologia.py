@@ -10,11 +10,15 @@ IMAGENS = {
     "worker": "ghcr.io/infohelpomni/deskcomm-worker@sha256:641ae661804ec79066117bc4e51185c26b06a9f12b95cfeb90dcc506816778d5",
     "scheduler": "ghcr.io/infohelpomni/deskcomm-scheduler@sha256:9cc0228fdb1425333d7372448c993de8fcb4a59eebb0604fdbe9273614bff2e3"
 }
+WAHA_POR_ARQUITETURA = {
+    "amd64": "devlikeapro/waha@sha256:292034dc935fcc63882ebd960d328c35e8776a5610305979290e43c530591134",
+    "arm64": "devlikeapro/waha@sha256:033bedbea8bdd72e20f1e56d7f36d7678a60f45a3a33749df262b2c51835bde4"
+}
 PILHA = {"app", "worker", "scheduler", "caddy", "redis", "srh", "waha"}
 REDE_DB = "supabase_private"
 
 
-def conferir(modelo, projeto, porta, raiz):
+def conferir(modelo, projeto, porta, raiz, arquitetura):
     def exigir(ok, motivo):
         if not ok:
             raise ValueError(motivo)
@@ -36,6 +40,10 @@ def conferir(modelo, projeto, porta, raiz):
     exigir(REDE_DB in redes, "rede privada de banco ausente")
     for s in ("caddy", "app", "worker", "scheduler", "supabase-envoy", "supabase-db"):
         exigir(REDE_DB in servicos[s].get("networks", {}), "serviço necessário fora da rede privada de banco")
+
+    waha = servicos["waha"]
+    exigir(waha.get("image") == WAHA_POR_ARQUITETURA[arquitetura], "digest WAHA não corresponde à arquitetura da prévia")
+    exigir(waha.get("environment", {}).get("WHATSAPP_DEFAULT_ENGINE") == "NOWEB", "prévia WAHA não usa NOWEB")
 
     for s, spec in servicos.items():
         exigir(not spec.get("profiles") and s not in {"voice-agent", "asterisk", "wacalls"},
@@ -78,10 +86,11 @@ def main():
     parser.add_argument("projeto")
     parser.add_argument("porta", type=int)
     parser.add_argument("checkout", type=Path)
+    parser.add_argument("arquitetura", choices=sorted(WAHA_POR_ARQUITETURA))
     args = parser.parse_args()
     try:
         modelo = json.load(sys.stdin)
-        conferir(modelo, args.projeto, args.porta, args.checkout.resolve(strict=True))
+        conferir(modelo, args.projeto, args.porta, args.checkout.resolve(strict=True), args.arquitetura)
     except ValueError as e:
         # Nunca reproduzir o JSON nem valores de variáveis.
         motivo = "JSON inválido" if isinstance(e, json.JSONDecodeError) else str(e)
@@ -90,7 +99,7 @@ def main():
     except (OSError, KeyError, AttributeError, TypeError):
         print("Prévia recusada: modelo incompleto ou arquivo ausente", file=sys.stderr)
         return 1
-    print("Modelo aprovado: uma porta Caddy em loopback, rede e volumes do projeto; nada iniciado.")
+    print("Modelo aprovado: uma porta Caddy em loopback, rede e volumes do projeto, digest WAHA aprovado; nada iniciado.")
     return 0
 
 
