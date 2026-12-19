@@ -7,7 +7,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/docs/infohelp-omni/preview" "$tmp/.omni-preview-vendor/docker"
 cp "$raiz"/docker-compose.{prod,single-server}.yml "$tmp"
-cp "$origem"/{Caddyfile.preview,compose.privado.yml,conferir-topologia.py,supabase.privado.yml} "$tmp/docs/infohelp-omni/preview"
+cp "$origem"/{Caddyfile.preview,compose.privado.yml,conferir-topologia.py,supabase.privado.yml,compose.sem-provedores.yml} "$tmp/docs/infohelp-omni/preview"
 cp -R "$vendor"/{docker-compose.yml,.env.example,volumes} "$tmp/.omni-preview-vendor/docker/"
 cd "$tmp"
 cp .omni-preview-vendor/docker/.env.example .env
@@ -40,3 +40,12 @@ sed 's/kong, supabase-envoy/kong, supabase-db, supabase-envoy/' docs/infohelp-om
 recusar neg-alias.yml "alias Supabase ausente, duplicado ou na rede incorreta"
 sed 's|api/envoy/envoy.yaml:|api/envoy/nao-existe.yaml:|' docs/infohelp-omni/preview/supabase.privado.yml > neg-path.yml
 recusar neg-path.yml "modelo incompleto ou arquivo ausente"
+
+base_privada=(-f docs/infohelp-omni/preview/supabase.privado.yml -f docs/infohelp-omni/preview/compose.privado.yml)
+offline=docs/infohelp-omni/preview/compose.sem-provedores.yml
+"${compose[@]}" "${base_privada[@]}" -f "$offline" config --format json | "${check[@]}" --sem-provedores
+if saida=$("${compose[@]}" "${base_privada[@]}" config --format json | "${check[@]}" --sem-provedores 2>&1); then
+  echo "Erro: modelo com saídas aceito no perfil sem provedores." >&2
+  exit 1
+fi
+grep -F 'perfil sem provedores exige todas as redes internas' <<<"$saida"
