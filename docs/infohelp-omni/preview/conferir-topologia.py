@@ -18,7 +18,7 @@ PILHA = {"app", "worker", "scheduler", "caddy", "redis", "srh", "waha"}
 REDE_DB = "supabase_private"
 
 
-def conferir(modelo, projeto, porta, raiz, arquitetura):
+def conferir(modelo, projeto, porta, raiz, arquitetura, sem_provedores=False):
     def exigir(ok, motivo):
         if not ok:
             raise ValueError(motivo)
@@ -37,6 +37,9 @@ def conferir(modelo, projeto, porta, raiz, arquitetura):
                    f"{tipo} não pertence exclusivamente ao projeto")
             exigir(not item.get("driver_opts") and item.get("driver") in (None, "bridge" if tipo == "rede" else "local"),
                    f"driver ou opção de {tipo} fora do contrato")
+    if sem_provedores:
+        exigir(all(item.get("internal") is True for item in redes.values()),
+               "perfil sem provedores exige todas as redes internas")
     exigir(REDE_DB in redes, "rede privada de banco ausente")
     for s in ("caddy", "app", "worker", "scheduler", "api-gw", "db"):
         exigir(REDE_DB in servicos[s].get("networks", {}), "serviço necessário fora da rede privada de banco")
@@ -98,10 +101,11 @@ def main():
     parser.add_argument("porta", type=int)
     parser.add_argument("checkout", type=Path)
     parser.add_argument("arquitetura", choices=sorted(WAHA_POR_ARQUITETURA))
+    parser.add_argument("--sem-provedores", action="store_true")
     args = parser.parse_args()
     try:
         modelo = json.load(sys.stdin)
-        conferir(modelo, args.projeto, args.porta, args.checkout.resolve(strict=True), args.arquitetura)
+        conferir(modelo, args.projeto, args.porta, args.checkout.resolve(strict=True), args.arquitetura, args.sem_provedores)
     except ValueError as e:
         # Nunca reproduzir o JSON nem valores de variáveis.
         motivo = "JSON inválido" if isinstance(e, json.JSONDecodeError) else str(e)
@@ -111,6 +115,8 @@ def main():
         print("Prévia recusada: modelo incompleto ou arquivo ausente", file=sys.stderr)
         return 1
     print("Modelo aprovado: uma porta Caddy em loopback, rede e volumes do projeto, digest WAHA aprovado; nada iniciado.")
+    if args.sem_provedores:
+        print("Redes internas conferidas no modelo; valide entrada e saída no daemon.")
     return 0
 
 
