@@ -1,0 +1,17 @@
+# Somente rodada sintética sem provedores. Não usar este arquivo na VPS.
+networks:
+  internal:
+    internal: true
+  supabase_private:
+    internal: true
+  caddy-sites:
+    internal: true
+
+services:
+  app:
+    environment:
+      SENTRY_DSN: "off"
+      NEXT_PUBLIC_SENTRY_DSN: "off"
+  worker:
+    environment:
+      SENTRY_DSN: "off"
