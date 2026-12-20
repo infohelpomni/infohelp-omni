@@ -1,0 +1,21 @@
+name: Omni prévia sintética (isolada)
+
+on:
+  push:
+    branches: [qa/omni-preview-packaged]
+    paths: ['.github/workflows/omni-preview-packaged.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Conferir a prévia empacotada
+        run: bash docs/infohelp-omni/preview/ci-empacotado.sh
