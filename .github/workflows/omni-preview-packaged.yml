@@ -17,5 +17,5 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Conferir a prévia empacotada
+      - name: Validar Supabase e a prévia empacotada
         run: bash docs/infohelp-omni/preview/ci-empacotado.sh
