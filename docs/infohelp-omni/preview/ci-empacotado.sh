@@ -32,13 +32,53 @@ trap cleanup EXIT
 echo '[3] Pull anônimo'
 svc=(db auth rest storage imgproxy studio meta api-gw redis srh waha scheduler app worker caddy)
 "${c[@]}" pull --quiet "${svc[@]}"
-echo '[4] Banco vazio e baseline'
-"${c[@]}" up -d --wait --wait-timeout 160 --no-build --pull never db
-sql() { "${c[@]}" exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+echo '[4] Supabase inicializado e baseline'
+sql() { "${c[@]}" exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+vendor_log="$RUNNER_TEMP/omni-vendor-start.log"
+if ! "${c[@]}" up -d --wait --wait-timeout 180 --no-build --pull never db auth rest imgproxy storage >"$vendor_log" 2>&1; then
+  echo 'Supabase não ficou pronto para o schema. Estados dos serviços:'
+  "${c[@]}" ps --all --format '{{.Service}} {{.State}} {{.Health}}' db auth rest imgproxy storage
+  exit 1
+fi
+if [[ $(sql -Atc "select to_regclass('auth.users') is not null and to_regclass('storage.buckets') is not null and to_regclass('storage.objects') is not null") != t ]]; then
+  echo 'Faltam tabelas do Auth ou do Storage antes do baseline.'; exit 1
+fi
+if [[ $(sql -Atc "select count(*) from information_schema.columns where table_schema='storage' and table_name='buckets' and column_name in ('id','name','public','file_size_limit','allowed_mime_types')") != 5 ]]; then
+  echo 'Storage não tem as colunas exigidas pelo baseline.'; exit 1
+fi
 [[ $(sql -Atc "select to_regclass('public.organizations') is null") == t ]]
 sql -c "create extension if not exists vector with schema public; create extension if not exists citext with schema public; create extension if not exists pg_trgm with schema public;" >/dev/null
-if ! sql < supabase/baseline.sql >"${RUNNER_TEMP}/omni-baseline.log" 2>&1; then
-  echo 'Baseline RC1 rejeitado pelo PostgreSQL.'; exit 1
+if [[ $(sql -Atc "select count(*) from pg_extension e join pg_namespace n on n.oid=e.extnamespace where e.extname in ('vector','citext','pg_trgm') and n.nspname='public'") != 3 ]]; then
+  echo 'vector, citext e pg_trgm precisam estar no schema public.'; exit 1
+fi
+baseline_log="$RUNNER_TEMP/omni-baseline.log"
+if ! LC_ALL=C sql -v VERBOSITY=verbose -v SHOW_CONTEXT=never -f /dev/stdin < supabase/baseline.sql >"$baseline_log" 2>&1; then
+  python3 - "$baseline_log" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+# Emitir apenas linha e código; mensagens, SQL e DETAIL podem conter dados.
+match = re.search(r"^psql:/dev/stdin:(\d+): (?:ERROR|FATAL):\s+([0-9A-Z]{5}):", Path(sys.argv[1]).read_text(errors="replace"), re.M)
+reasons = {
+    "3F000": "schema inexistente",
+    "42P01": "tabela/relação inexistente",
+    "42703": "coluna inexistente",
+    "42704": "objeto ou tipo inexistente",
+    "42883": "função/operador inexistente",
+    "42501": "permissão insuficiente",
+    "23502": "coluna obrigatória sem valor",
+    "23503": "violação de chave estrangeira",
+    "23505": "chave duplicada",
+    "42601": "erro de sintaxe",
+}
+if match:
+    line, code = match.groups()
+    print(f"Baseline RC1 rejeitado: linha {line}, SQLSTATE {code}: {reasons.get(code, 'consulte a categoria SQLSTATE')}.")
+else:
+    print("Baseline RC1 rejeitado sem erro SQL com linha identificável.")
+PY
+  exit 1
 fi
 [[ $(sql -Atc "select count(*) from public.organizations") == 0 ]]
 echo '[5] Serviços da prévia e autenticação'
