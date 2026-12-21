@@ -7,7 +7,7 @@ try:
                if "=" in line and not line.lstrip().startswith("#"))
     key=env["SERVICE_ROLE_KEY"]
     user=dict(email="atendente-omni@example.invalid",password=secrets.token_hex(24),email_confirm=True)
-    req=urllib.request.Request("http://127.0.0.1:18861/auth/v1/admin/users",
+    req=urllib.request.Request("http://127.0.0.1:8080/auth/v1/admin/users",
         data=json.dumps(user).encode(), method="POST",
         headers={"Authorization":f"Bearer {key}","apikey":key,"Content-Type":"application/json"})
     with urllib.request.urlopen(req, timeout=15) as res:

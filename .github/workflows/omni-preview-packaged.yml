@@ -17,5 +17,5 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Validar Supabase e a prévia empacotada
+      - name: Validar a prévia sem portas no host
         run: bash docs/infohelp-omni/preview/ci-empacotado.sh

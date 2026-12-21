@@ -1,0 +1,4 @@
+# Último override somente no runner sintético do GitHub. Sem porta no host.
+services:
+  caddy:
+    ports: !reset []

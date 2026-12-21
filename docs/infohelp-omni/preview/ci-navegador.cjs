@@ -1,6 +1,6 @@
 const fs=require("node:fs"), assert=require("node:assert/strict");
 const {chromium}=require(process.env.OMNI_PW);
-const base="http://127.0.0.1:18861";
+const base="http://127.0.0.1:8080";
 const user=JSON.parse(fs.readFileSync(".omni-ci-user.json","utf8"));
 let stage="abrir Chromium";
 (async()=>{

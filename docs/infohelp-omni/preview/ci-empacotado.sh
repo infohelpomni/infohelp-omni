@@ -10,7 +10,7 @@ git diff --quiet "$ref" HEAD -- docker-compose.prod.yml docker-compose.single-se
 }
 base=docs/infohelp-omni/preview
 echo '[1] Docker, disco e navegador'
-docker info --format '{{.OSType}} {{.Architecture}}'
+docker info --format '{{.ServerVersion}} {{.OSType}} {{.Architecture}}'
 docker compose version
 [[ $(df -Pk /var/lib/docker | awk 'END {print $4}') -ge 7000000 ]] || { echo 'Disco insuficiente no runner.'; exit 1; }
 command -v google-chrome >/dev/null
@@ -22,13 +22,13 @@ python3 "$base/ci-ambiente.py"
 p="omni-preview-ci-${GITHUB_RUN_ID}"
 c=(env -i PATH="$PATH" HOME="$HOME" docker compose --env-file .env -p "$p"
    -f docker-compose.prod.yml -f docker-compose.single-server.yml -f .omni-preview-vendor/docker/docker-compose.yml
-   -f "$base/supabase.privado.yml" -f "$base/compose.privado.yml" -f "$base/compose.sem-provedores.yml")
+   -f "$base/supabase.privado.yml" -f "$base/compose.privado.yml" -f "$base/compose.sem-provedores.yml" -f "$base/ci-sem-publicacao.yml")
 cleanup() {
   "${c[@]}" down -v --remove-orphans >/dev/null 2>&1 || echo 'Limpeza Compose incompleta; runner descartável.'
   rm -f .env .omni-ci-user.json
 }
 trap cleanup EXIT
-"${c[@]}" config --format json | python3 "$base/conferir-topologia.py" "$p" 18861 "$PWD" amd64 --sem-provedores
+"${c[@]}" config --format json | python3 "$base/conferir-topologia.py" "$p" 8080 "$PWD" amd64 --sem-provedores --sem-publicacao
 echo '[3] Pull anônimo'
 svc=(db auth rest storage imgproxy studio meta api-gw redis srh waha scheduler app worker caddy)
 "${c[@]}" pull --quiet "${svc[@]}"
@@ -84,9 +84,29 @@ fi
 echo '[5] Serviços da prévia e autenticação'
 "${c[@]}" up -d --wait --wait-timeout 240 --no-build --pull never "${svc[@]}"
 for n in internal supabase_private; do [[ $(docker network inspect --format '{{.Internal}}' "${p}_${n}") == true ]]; done
-code="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:18861/api/v1/webhooks/waha)"
+mapfile -t ids < <("${c[@]}" ps -q)
+[[ ${#ids[@]} -eq ${#svc[@]} ]]
+for id in "${ids[@]}"; do
+  [[ $(docker inspect --format '{{range .NetworkSettings.Ports}}{{range .}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}' "$id") == "" ]]
+done
+proxy_id=$("${c[@]}" ps -q caddy)
+[[ "$proxy_id" =~ ^[0-9a-f]{12,64}$ ]]
+[[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$proxy_id") == "$p" ]]
+proxy_pid=$(docker inspect --format '{{.State.Pid}}' "$proxy_id")
+[[ "$proxy_pid" =~ ^[1-9][0-9]+$ ]]
+runner_uid=$(id -u)
+runner_gid=$(id -g)
+[[ "$runner_uid" != 0 ]]
+ns=(sudo -n nsenter --target "$proxy_pid" --net -- setpriv --reuid "$runner_uid" --regid "$runner_gid"
+    --init-groups --no-new-privs -- env -i HOME="$HOME" PATH="$PATH")
+[[ $("${ns[@]}" id -u) == "$runner_uid" && $("${ns[@]}" ip route show default) == "" &&
+   $("${ns[@]}" ip -6 route show default) == "" ]]
+echo 'Namespace do Caddy: nenhum mapeamento de porta, nem rota padrão; clientes sem privilégio.'
+code=$("${ns[@]}" curl -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/webhooks/waha)
 [[ "$code" == 403 ]]
-python3 "$base/ci-auth.py"
+echo 'Caddy local respondeu 403 ao webhook bloqueado.'
+"${ns[@]}" python3 "$base/ci-auth.py"
+echo 'Usuário sintético criado pelo Auth via Caddy.'
 agent_id="$(python3 -c 'import json;print(json.load(open(".omni-ci-user.json"))["id"])')"
 sql -v uid="$agent_id" >/dev/null <<'SQL'
 begin;
@@ -97,8 +117,8 @@ select :'uid', id, 'agent', now() from public.organizations where slug='omni-qa-
 commit;
 SQL
 [[ $(sql -Atc "select count(*) from public.user_organizations where role='agent' and accepted_at is not null") == 1 ]]
-echo '[6] Navegador contra a imagem publicada'
+echo '[6] Navegador dentro da rede isolada'
 mkdir -p "${RUNNER_TEMP}/omni-browser"
 npm install --prefix "${RUNNER_TEMP}/omni-browser" --ignore-scripts --no-audit --no-fund --silent playwright-core@1.55.0
-OMNI_PW="${RUNNER_TEMP}/omni-browser/node_modules/playwright-core" node "$base/ci-navegador.cjs"
+"${ns[@]}" "OMNI_PW=${RUNNER_TEMP}/omni-browser/node_modules/playwright-core" node "$base/ci-navegador.cjs"
 echo 'Prévia empacotada: landing, login de atendente e caminho protegido confirmados. Setores e anexos aguardam ensaio dedicado.'

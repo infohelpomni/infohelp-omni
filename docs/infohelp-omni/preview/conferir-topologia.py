@@ -18,7 +18,7 @@ PILHA = {"app", "worker", "scheduler", "caddy", "redis", "srh", "waha"}
 REDE_DB = "supabase_private"
 
 
-def conferir(modelo, projeto, porta, raiz, arquitetura, sem_provedores=False):
+def conferir(modelo, projeto, porta, raiz, arquitetura, sem_provedores=False, sem_publicacao=False):
     def exigir(ok, motivo):
         if not ok:
             raise ValueError(motivo)
@@ -37,6 +37,7 @@ def conferir(modelo, projeto, porta, raiz, arquitetura, sem_provedores=False):
                    f"{tipo} não pertence exclusivamente ao projeto")
             exigir(not item.get("driver_opts") and item.get("driver") in (None, "bridge" if tipo == "rede" else "local"),
                    f"driver ou opção de {tipo} fora do contrato")
+    exigir(not sem_publicacao or sem_provedores, "modo sem publicação exige isolamento de provedores")
     if sem_provedores:
         exigir(all(item.get("internal") is True for item in redes.values()),
                "perfil sem provedores exige todas as redes internas")
@@ -63,14 +64,14 @@ def conferir(modelo, projeto, porta, raiz, arquitetura, sem_provedores=False):
                      "device_cgroup_rules", "volumes_from", "external_links", "extra_hosts", "use_api_socket")
         exigir(not any(spec.get(k) for k in proibidos), "serviço usa identidade/recurso do host")
         portas = spec.get("ports", [])
-        if s == "caddy":
+        if s == "caddy" and not sem_publicacao:
             exigir(len(portas) == 1, "Caddy deve publicar exatamente uma porta")
             p = portas[0]
             exigir(p.get("host_ip") == "127.0.0.1" and str(p.get("published")) == str(porta)
                    and p.get("target") == 8080 and p.get("protocol") == "tcp",
                    "porta do Caddy não é o loopback aprovado")
         else:
-            exigir(not portas, "publicação fora do Caddy")
+            exigir(not portas, "publicação de porta fora do contrato")
         conf_caddy = False
         for m in spec.get("volumes", []):
             tipo, fonte, alvo = (m.get(k) for k in ("type", "source", "target"))
@@ -102,10 +103,11 @@ def main():
     parser.add_argument("checkout", type=Path)
     parser.add_argument("arquitetura", choices=sorted(WAHA_POR_ARQUITETURA))
     parser.add_argument("--sem-provedores", action="store_true")
+    parser.add_argument("--sem-publicacao", action="store_true")
     args = parser.parse_args()
     try:
         modelo = json.load(sys.stdin)
-        conferir(modelo, args.projeto, args.porta, args.checkout.resolve(strict=True), args.arquitetura, args.sem_provedores)
+        conferir(modelo, args.projeto, args.porta, args.checkout.resolve(strict=True), args.arquitetura, args.sem_provedores, args.sem_publicacao)
     except ValueError as e:
         # Nunca reproduzir o JSON nem valores de variáveis.
         motivo = "JSON inválido" if isinstance(e, json.JSONDecodeError) else str(e)
@@ -114,7 +116,8 @@ def main():
     except (OSError, KeyError, AttributeError, TypeError):
         print("Prévia recusada: modelo incompleto ou arquivo ausente", file=sys.stderr)
         return 1
-    print("Modelo aprovado: uma porta Caddy em loopback, rede e volumes do projeto, digest WAHA aprovado; nada iniciado.")
+    acesso = "nenhuma porta publicada" if args.sem_publicacao else "uma porta Caddy em loopback"
+    print(f"Modelo aprovado: {acesso}, rede e volumes do projeto, digest WAHA aprovado; nada iniciado.")
     if args.sem_provedores:
         print("Redes internas conferidas no modelo; valide entrada e saída no daemon.")
     return 0

@@ -14,7 +14,7 @@ def jwt(role):
     return (header+b"."+body+b"."+b64(hmac.new(secret.encode(),header+b"."+body,hashlib.sha256).digest())).decode()
 
 anon, svc = jwt("anon"), jwt("service_role")
-origin="http://127.0.0.1:18861"
+origin="http://127.0.0.1:8080"
 db=random()
 wa=random()
 redis=random()
