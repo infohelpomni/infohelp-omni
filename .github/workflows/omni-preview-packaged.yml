@@ -17,5 +17,5 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Validar a sessão do atendente sem portas no host
+      - name: Validar nova visita da raiz na sessão isolada
         run: bash docs/infohelp-omni/preview/ci-empacotado.sh
