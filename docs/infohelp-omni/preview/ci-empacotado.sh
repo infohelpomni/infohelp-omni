@@ -110,13 +110,21 @@ echo 'Usuário sintético criado pelo Auth via Caddy.'
 agent_id="$(python3 -c 'import json;print(json.load(open(".omni-ci-user.json"))["id"])')"
 sql -v uid="$agent_id" >/dev/null <<'SQL'
 begin;
-insert into public.organizations (slug, display_name, legal_name, locale, created_by)
-values ('omni-qa-fixture','Omni QA Fixture','Omni QA Fixture','pt-BR', :'uid');
+insert into public.organizations (slug, display_name, legal_name, locale, created_by, onboarded_at, settings)
+values ('omni-qa-fixture','Omni QA Fixture','Omni QA Fixture','pt-BR', :'uid', now(),
+        '{"branding":{"app_name":"Omni QA Fixture"}}'::jsonb);
 insert into public.user_organizations (user_id, organization_id, role, accepted_at)
 select :'uid', id, 'agent', now() from public.organizations where slug='omni-qa-fixture';
 commit;
 SQL
-[[ $(sql -Atc "select count(*) from public.user_organizations where role='agent' and accepted_at is not null") == 1 ]]
+[[ $(sql -Atq -v uid="$agent_id" <<'SQL'
+select count(*)
+from public.user_organizations u join public.organizations o on o.id=u.organization_id
+where u.user_id=:'uid' and u.role='agent' and u.accepted_at is not null and u.revoked_at is null
+  and o.slug='omni-qa-fixture' and o.onboarded_at is not null;
+SQL
+) == 1 ]]
+echo 'Fixture: organização configurada e vínculo ativo de atendente conferidos.'
 echo '[6] Navegador dentro da rede isolada'
 mkdir -p "${RUNNER_TEMP}/omni-browser"
 npm install --prefix "${RUNNER_TEMP}/omni-browser" --ignore-scripts --no-audit --no-fund --silent playwright-core@1.55.0
